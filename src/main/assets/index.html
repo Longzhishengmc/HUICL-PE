@@ -211,19 +211,19 @@ a{color:var(--primary);}
 
     <section class="page" id="page-java">
       <h2>Java 版</h2>
-      <p class="sub">在手机上玩我的世界 Java 版，需要第三方启动器（如 PojavLauncher / Fold Craft Launcher）。</p>
+      <p class="sub">HUICL PE 自带 Java 21 运行时（PojavLauncher 核心，GPL-3.0），选一个版本直接下载并启动。</p>
       <div class="card">
-        <button class="btn primary" onclick="openLink('https://github.com/PojavLauncherTeam/PojavLauncher/releases')">PojavLauncher（GitHub 下载）</button>
-        <div class="tag" id="pojavVer">正在查最新版本…</div>
-        <button class="btn" onclick="openLink('https://github.com/FCL-Team/FoldCraftLauncher/releases')">Fold Craft Launcher / FCL</button>
-        <div class="tag" id="fclVer">正在查最新版本…</div>
+        <div class="label">版本</div>
+        <select class="input" id="mcVersion"></select>
+        <div class="tag" id="mcVerTip">正在读取版本列表…</div>
+        <button class="btn primary" onclick="launchMc()">下载并启动</button>
+        <div class="tag" id="mcLaunchTip">首次启动要下载客户端和资源文件（约 400 MB）。</div>
       </div>
       <div class="card">
-        <div class="label">小提示</div>
-        <p class="sub" style="margin:0 0 8px">• 手机玩 Java 版需要自己提供正版账号登录；<br>
-        • 内存建议 6GB 以上，安装后首次启动要下载客户端、资源文件；<br>
-        • 安卓 8 及以上可尝试最新版启动器。</p>
-        <button class="btn" onclick="openLink('https://search.bilibili.com/all?keyword=PojavLauncher%20%E6%95%99%E7%A8%8B')">B 站上看教程</button>
+        <div class="label">说明</div>
+        <p class="sub" style="margin:0 0 8px">• 离线登录，用「设置」里的玩家名；<br>
+        • 这里只列出正式版；建议先用 1.20.4（已实测可进游戏），部分新版本在手机上可能崩溃；<br>
+        • 首次启动下载较多，建议连 Wi-Fi。</p>
       </div>
     </section>
 
@@ -379,6 +379,7 @@ function go(page){
     window.HUICL_GREET = randomGreet();
     document.getElementById('greetText').textContent = window.HUICL_GREET + "，" + state.name;
   }
+  if(page === 'java') loadMcVersions();
   closeDrawer();
 }
 function show(page){ go(page); }
@@ -418,20 +419,44 @@ function httpGet(url){
   });
 }
 function loadReleases(){
-  Promise.all([
-    httpGet('https://api.github.com/repos/PojavLauncherTeam/PojavLauncher/releases/latest').then(function(r){
-      try { var j = JSON.parse(r.body); if(j.tag_name) document.getElementById('pojavVer').textContent = '最新版本：' + j.tag_name; else document.getElementById('pojavVer').textContent = '手机上玩 Java 版 · 开源启动器'; } catch(e){ document.getElementById('pojavVer').textContent = '手机上玩 Java 版 · 开源启动器'; }
-    }).catch(function(){ document.getElementById('pojavVer').textContent = '手机上玩 Java 版 · 开源启动器'; }),
-    httpGet('https://api.github.com/repos/FCL-Team/FoldCraftLauncher/releases/latest').then(function(r){
-      try { var j = JSON.parse(r.body); if(j.tag_name) document.getElementById('fclVer').textContent = '最新版本：' + j.tag_name; else document.getElementById('fclVer').textContent = '国内常用的 Java 版启动器'; } catch(e){ document.getElementById('fclVer').textContent = '国内常用的 Java 版启动器'; }
-    }).catch(function(){ document.getElementById('fclVer').textContent = '国内常用的 Java 版启动器'; }),
-    httpGet('https://api.github.com/repos/Longzhishengmc/HUICL-PE/releases/latest').then(function(r){
-      try {
-        var j = JSON.parse(r.body);
-        if(j.tag_name){ document.getElementById('relNote').textContent = (j.name || j.tag_name) + ' · ' + (j.body || '').slice(0, 300); }
-      } catch(e){}
-    }).catch(function(){})
-  ]);
+  httpGet('https://api.github.com/repos/Longzhishengmc/HUICL-PE/releases/latest').then(function(r){
+    try {
+      var j = JSON.parse(r.body);
+      if(j.tag_name){ document.getElementById('relNote').textContent = (j.name || j.tag_name) + ' · ' + (j.body || '').slice(0, 300); }
+    } catch(e){}
+  }).catch(function(){});
+}
+
+/* ---- Java 版：版本列表与启动 ---- */
+var mcListLoaded = false;
+function loadMcVersions(){
+  if(mcListLoaded) return;
+  var sel = document.getElementById('mcVersion');
+  var tip = document.getElementById('mcVerTip');
+  try {
+    var raw = window.Huicl && Huicl.mcVersions ? Huicl.mcVersions() : '';
+    if(!raw){ tip.textContent = '读取版本列表失败'; return; }
+    var list = JSON.parse(raw);
+    if(list && list.error){ tip.textContent = '读取版本列表失败：' + list.error; return; }
+    sel.innerHTML = '';
+    for(var i=0;i<list.length;i++){
+      var o = document.createElement('option');
+      o.value = list[i].id;
+      o.textContent = list[i].id;
+      sel.appendChild(o);
+    }
+    if(sel.querySelector('option[value="1.20.4"]')) sel.value = '1.20.4';
+    else if(sel.querySelector('option[value="1.21.11"]')) sel.value = '1.21.11';
+    tip.textContent = '共 ' + list.length + ' 个正式版';
+    mcListLoaded = true;
+  } catch(e) { tip.textContent = '读取版本列表失败'; }
+}
+function launchMc(){
+  var sel = document.getElementById('mcVersion');
+  var id = sel ? sel.value : '';
+  if(!id){ try { Huicl.toast('先选一个版本'); } catch(e){} return; }
+  document.getElementById('mcLaunchTip').textContent = '开始下载 ' + id + ' …';
+  try { Huicl.mcLaunch(id, state.name || 'Player'); } catch(e){}
 }
 
 /* Android back button support: close drawer / return to home */

@@ -29,7 +29,7 @@ $classFiles = Get-ChildItem -Recurse "$build\classes" -Filter *.class | ForEach-
 & "$bt\d8.bat" --release --min-api 26 --lib $androidJar --output "$build\dex" @classFiles
 if ($LASTEXITCODE -ne 0) { throw 'd8 failed' }
 
-& $python tools\PackDex.py "$build\base.apk" "$build\dex" "$build\withdex.apk"
+& $python tools\PackDex.py "$build\base.apk" "$build\dex" "$build\withdex.apk" src\main\jniLibs
 if ($LASTEXITCODE -ne 0) { throw 'pack dex failed' }
 
 & "$bt\zipalign.exe" -f 4 "$build\withdex.apk" "$build\aligned.apk"

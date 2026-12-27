@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
@@ -23,12 +24,38 @@ import java.net.URL;
 
 public class MainActivity extends Activity {
 
-    private static final String VERSION = "1.1.0";
+    public static final String VERSION = "1.2.0";
     private WebView web;
+    private android.widget.FrameLayout statusRoot;
+    private android.widget.TextView statusText;
+    private volatile boolean mcBusy = false;
+    private volatile boolean inGame = false;
+
+    /** 给 PojavLauncher 的 Android 侧桥用：当前 Activity */
+    public static volatile Activity CURRENT;
+
+    /** 给 PojavLauncher 的 Android 侧桥用：在系统浏览器里打开链接 */
+    public static void openLink(final String url) {
+        final Activity a = CURRENT;
+        if (a == null || url == null) return;
+        a.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    a.startActivity(i);
+                } catch (Exception ignored) {
+                }
+            }
+        });
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        CURRENT = this;
+        try { org.lwjgl.glfw.CallbackBridge.getChoreographer(); } catch (Throwable ignored) { }
 
         Window w = getWindow();
         w.setStatusBarColor(Color.WHITE);
@@ -68,6 +95,143 @@ public class MainActivity extends Activity {
         });
 
         web.loadUrl("file:///android_asset/index.html");
+
+        if (getIntent() != null && "jvmtest".equals(getIntent().getStringExtra("huicl_action"))) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    JavaBoot.bootForTest(getApplicationContext());
+                }
+            }, "huicl-jvmtest").start();
+        }
+        String autoVer = getIntent() == null ? null : getIntent().getStringExtra("huicl_version");
+        if (autoVer != null && !autoVer.isEmpty()) {
+            startMcInstall(autoVer, "玩家");
+        }
+    }
+
+    // ------------------------------------------------------ Java Edition
+
+    private void setMcStatus(final String s) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (statusRoot == null) {
+                    statusRoot = new android.widget.FrameLayout(MainActivity.this);
+                    statusRoot.setBackgroundColor(Color.rgb(12, 14, 20));
+                    statusText = new android.widget.TextView(MainActivity.this);
+                    statusText.setTextColor(Color.WHITE);
+                    statusText.setTextSize(18);
+                    statusText.setPadding(48, 48, 48, 48);
+                    statusRoot.addView(statusText);
+                    setContentView(statusRoot);
+                }
+                statusText.setText(s);
+            }
+        });
+    }
+
+    private void startMcInstall(final String versionId, final String playerName) {
+        if (mcBusy) return;
+        mcBusy = true;
+        setMcStatus("准备安装 " + versionId + " …");
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Mc.install(MainActivity.this, versionId, new Mc.Progress() {
+                        @Override
+                        public void onProgress(String msg, int percent) {
+                            setMcStatus(msg + "  " + percent + "%");
+                        }
+                    });
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            enterGame(versionId, playerName);
+                        }
+                    });
+                } catch (Throwable t) {
+                    Log.e(Mc.TAG, "install failed", t);
+                    setMcStatus("安装失败：" + t.getMessage());
+                    mcBusy = false;
+                }
+            }
+        }, "huicl-mc-install").start();
+    }
+
+    private void enterGame(final String versionId, final String playerName) {
+        inGame = true;
+        final android.view.SurfaceView sv = new android.view.SurfaceView(this);
+        sv.setKeepScreenOn(true);
+        setContentView(sv);
+        sv.setOnTouchListener(new android.view.View.OnTouchListener() {
+            @Override
+            public boolean onTouch(android.view.View v, android.view.MotionEvent e) {
+                float x = e.getX(), y = e.getY();
+                switch (e.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        org.lwjgl.glfw.CallbackBridge.sendCursorPos(x, y);
+                        org.lwjgl.glfw.CallbackBridge.sendMouseButton(0, true);
+                        break;
+                    case android.view.MotionEvent.ACTION_MOVE:
+                        org.lwjgl.glfw.CallbackBridge.sendCursorPos(x, y);
+                        break;
+                    case android.view.MotionEvent.ACTION_UP:
+                    case android.view.MotionEvent.ACTION_CANCEL:
+                        org.lwjgl.glfw.CallbackBridge.sendCursorPos(x, y);
+                        org.lwjgl.glfw.CallbackBridge.sendMouseButton(0, false);
+                        break;
+                }
+                return true;
+            }
+        });
+        sv.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+            @Override
+            public void surfaceCreated(final android.view.SurfaceHolder holder) {
+                try {
+                    net.kdt.pojavlaunch.utils.JREUtils.setupBridgeWindow(holder.getSurface());
+                } catch (Throwable t) {
+                    Log.e(Mc.TAG, "setupBridgeWindow", t);
+                }
+                android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+                org.lwjgl.glfw.CallbackBridge.physicalWidth = dm.widthPixels;
+                org.lwjgl.glfw.CallbackBridge.physicalHeight = dm.heightPixels;
+                org.lwjgl.glfw.CallbackBridge.windowWidth = dm.widthPixels;
+                org.lwjgl.glfw.CallbackBridge.windowHeight = dm.heightPixels;
+                try {
+                    org.lwjgl.glfw.CallbackBridge.sendUpdateWindowSize(dm.widthPixels, dm.heightPixels);
+                } catch (Throwable ignored) {
+                }
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            Mc.launch(MainActivity.this, versionId, playerName, new Mc.Progress() {
+                                @Override
+                                public void onProgress(String msg, int percent) {
+                                }
+                            });
+                        } catch (Throwable t) {
+                            Log.e(Mc.TAG, "launch failed", t);
+                        }
+                        mcBusy = false;
+                    }
+                }, "huicl-mc-jvm").start();
+            }
+
+            @Override
+            public void surfaceChanged(android.view.SurfaceHolder holder, int format, int width, int height) {
+            }
+
+            @Override
+            public void surfaceDestroyed(android.view.SurfaceHolder holder) {
+                try {
+                    net.kdt.pojavlaunch.utils.JREUtils.releaseBridgeWindow();
+                } catch (Throwable ignored) {
+                }
+            }
+        });
     }
 
     private void openExternal(String url) {
@@ -93,6 +257,10 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (inGame) {
+            finish();
+            return;
+        }
         final String js = "(function(){ if (window.HuiclBack && window.HuiclBack()) return 'handled'; return 'pass'; })()";
         web.evaluateJavascript(js, new android.webkit.ValueCallback<String>() {
             @Override
@@ -125,6 +293,26 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String getVersion() {
             return VERSION;
+        }
+
+        @JavascriptInterface
+        public String mcVersions() {
+            try {
+                return Mc.versionsJson(MainActivity.this);
+            } catch (Throwable t) {
+                try {
+                    JSONObject o = new JSONObject();
+                    o.put("error", String.valueOf(t.getMessage()));
+                    return o.toString();
+                } catch (Exception e) {
+                    return "{\"error\":\"versions\"}";
+                }
+            }
+        }
+
+        @JavascriptInterface
+        public void mcLaunch(final String versionId, final String playerName) {
+            startMcInstall(versionId, playerName == null || playerName.isEmpty() ? "Player" : playerName);
         }
 
         @JavascriptInterface

@@ -6,3 +6,11 @@ shot-*.png
 bin/
 obj/
 *.idsig
+
+# 参考源码（PojavLauncher gladiolus 解包，仅本地用）
+refs/
+
+# 运行库来自 PojavLauncher 官方 APK，不进仓库（体积太大）
+src/main/assets/runtime/
+src/main/assets/components/
+src/main/jniLibs/
