@@ -23,7 +23,7 @@ import java.net.URL;
 
 public class MainActivity extends Activity {
 
-    private static final String VERSION = "1.0.1";
+    private static final String VERSION = "1.1.0";
     private WebView web;
 
     @Override
