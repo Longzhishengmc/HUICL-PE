@@ -23,7 +23,7 @@ import java.net.URL;
 
 public class MainActivity extends Activity {
 
-    private static final String VERSION = "1.0.0";
+    private static final String VERSION = "1.0.1";
     private WebView web;
 
     @Override
@@ -170,8 +170,19 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void deliverHttp(String callbackId, int status, String body) {
-        String js = "window.__huiclHttp && window.__huiclHttp(" + JSONObject.quote(callbackId) + "," + status + "," + JSONObject.quote(body) + ");";
-        web.evaluateJavascript(js, null);
+    private void deliverHttp(final String callbackId, final int status, final String body) {
+        // 网络线程不能直接碰 WebView：所有 WebView 方法都必须在主线程调用
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (web == null) return;
+                try {
+                    String js = "window.__huiclHttp && window.__huiclHttp(" + JSONObject.quote(callbackId) + "," + status + "," + JSONObject.quote(body) + ");";
+                    web.evaluateJavascript(js, null);
+                } catch (Throwable t) {
+                    // WebView 已经销毁时忽略
+                }
+            }
+        });
     }
 }
