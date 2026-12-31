@@ -41,7 +41,7 @@ if (-not (Test-Path 'keystore\huicl.jks')) {
     if ($LASTEXITCODE -ne 0) { throw 'keytool failed' }
 }
 
-& "$bt\apksigner.bat" sign --ks keystore\huicl.jks --ks-pass pass:huiclpe123 --key-pass pass:huiclpe123 --ks-key-alias huicl --out HUICL-PE.apk "$build\aligned.apk"
+& "$bt\apksigner.bat" sign --ks keystore\huicl.jks --ks-pass pass:huiclpe123 --key-pass pass:huiclpe123 --ks-key-alias huicl --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out HUICL-PE.apk "$build\aligned.apk"
 if ($LASTEXITCODE -ne 0) { throw 'apksigner failed' }
 
 & "$bt\apksigner.bat" verify --verbose HUICL-PE.apk

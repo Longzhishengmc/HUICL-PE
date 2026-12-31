@@ -24,7 +24,7 @@ import java.net.URL;
 
 public class MainActivity extends Activity {
 
-    public static final String VERSION = "1.2.0";
+    public static final String VERSION = "1.2.1";
     private WebView web;
     private android.widget.FrameLayout statusRoot;
     private android.widget.TextView statusText;
